@@ -1,4 +1,4 @@
-import ast, os
+import ast, os, hashlib
 
 def chunk_code_by_ast(content: str) -> list:
     tree = ast.parse(content)
@@ -28,8 +28,9 @@ def process_repo(repo_path: str) -> list:
     all_chunks = []
     for root, dirs, files in os.walk(repo_path):
         for file in files:
+            file_path = os.path.join(root,file)
+
             if file.endswith(".py"):
-                file_path = os.path.join(root,file)
                 with open(file_path, "r", encoding="utf-8") as f:
                     content = f.read()
                     context = extract_global_context(content)
@@ -41,16 +42,31 @@ def process_repo(repo_path: str) -> list:
                             "filepath": file_path,
                             "content": combined
                         })
+
+            elif file.endswith((".md",".txt")):
+                with open(file_path, "r") as f:
+                    content = f.read()
+                chunks = chunk_text(content)
+                for chunk in chunks:
+                    all_chunks.append({
+                        "filepath": file_path,
+                        "content": chunk
+                        })
     return all_chunks
 
+def get_hash_file(content: str)-> str:
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
-if __name__ == "__main__":
-    repo_chunks = process_repo(r"C:\Users\chira\OneDrive\Desktop\AskMyPdf")
-    
-    print(f"Total chunks found: {len(repo_chunks)}")
-    print()
-    
-    for chunk in repo_chunks:
-        print("File:", chunk["filepath"])
-        print(chunk["content"])
-        print("---")
+def chunk_text(text: str, chunk_size: int = 500, overlap: int=50)-> list:
+    chunks = []
+    start = 0
+    while start < len(text):
+        end = start + chunk_size
+        chunk = text[start: end]
+        chunks.append(chunk)
+        if end >= len(text):
+            end = len(text)
+            chunk = text[start:end]
+
+        start += (chunk_size - overlap)
+    return chunks
