@@ -33,26 +33,48 @@ def process_repo(repo_path: str) -> list:
             if file.endswith(".py"):
                 with open(file_path, "r", encoding="utf-8") as f:
                     content = f.read()
-                    context = extract_global_context(content)
-                    chunks = chunk_code_by_ast(content)
+                print(f"Read file: {file_path}, length: {len(content)}") 
+                context = extract_global_context(content)
+                chunks = chunk_code_by_ast(content)
+                print(f" -> produced {len(chunks)} chunks")
 
-                    for chunk in chunks:
-                        combined = context + "\n\n" + chunk
-                        all_chunks.append({
-                            "filepath": file_path,
-                            "content": combined
+                for chunk in chunks:
+                    combined = context + "\n\n" + chunk
+                    all_chunks.append({
+                        "filepath": file_path,
+                        "content": combined
                         })
 
             elif file.endswith((".md",".txt")):
                 with open(file_path, "r") as f:
                     content = f.read()
+                print(f"Read file: {file_path}, length: {len(content)}")
                 chunks = chunk_text(content)
+                print(f" -> produced {len(chunks)} chunks")
                 for chunk in chunks:
                     all_chunks.append({
                         "filepath": file_path,
                         "content": chunk
                         })
     return all_chunks
+
+def list_functions(repo_path: str) -> list:
+    all_functions = []
+    for root, dirs, files in os.walk(repo_path):
+        for file in files:
+            file_path = os.path.join(root,file)
+            if file.endswith(".py"):
+                with open(file_path, "r", encoding="utf-8") as f:
+                    content = f.read()
+                tree = ast.parse(content)
+                for node in ast.walk(tree):
+                    if isinstance(node, (ast.AsyncFunctionDef,ast.FunctionDef)):
+                        all_functions.append({
+                            "function": node.name,
+                            "filepath": file_path 
+                        })
+    return all_functions 
+
 
 def get_hash_file(content: str)-> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()

@@ -1,15 +1,20 @@
-from sentence_transformers import SentenceTransformer
-import torch
-import uuid, chromadb, argparse
-from utils import process_repo, get_hash_file
+from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_chroma import Chroma
+from langchain_core.documents import Document
+from langchain_ollama import OllamaLLM
+from langchain_core.prompts import ChatPromptTemplate
+import uuid, argparse, torch
+from utils import process_repo, get_hash_file, list_functions
 
-# Use the GPU only when the installed PyTorch build supports CUDA.  This keeps
-# the program usable with the CPU-only PyTorch package as well.
 device = "cuda" if torch.cuda.is_available() else "cpu"
 print(f"Loading embedding model on {device.upper()}")
-embedding_model = SentenceTransformer("all-MiniLM-L6-v2", device=device)
-chroma_client = chromadb.PersistentClient(path ="./chroma_db")
-collection = chroma_client.get_or_create_collection("code_chunks")
+embedding_model = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2", model_kwargs={"device": device})
+vectorstore = Chroma(
+    persist_directory="./chroma_db",
+    collection_name="code_chunks",
+    embedding_function=embedding_model
+)
+
 
 def ingest_repo(repo_path: str):
     chunks = process_repo(repo_path)
@@ -19,7 +24,7 @@ def ingest_repo(repo_path: str):
 
     for c in chunks:
         file_hash = get_hash_file(c["content"])
-        existing = collection.get(where={"file_hash":file_hash})
+        existing = vectorstore.get(where={"file_hash":file_hash})
         if existing["ids"]:
             continue
 
@@ -34,16 +39,36 @@ def ingest_repo(repo_path: str):
         print("Nothing new to Ingest")
         return
 
-    embeddings = embedding_model.encode(documents)
-    collection.add(
-        documents=documents,
-        embeddings=embeddings,
-        ids=ids,
-        metadatas=metadatas
-        )
+    docs_to_add = [
+        Document(page_content=doc, metadata=meta)
+        for doc, meta in zip(documents, metadatas)
+    ]
+    vectorstore.add_documents(docs_to_add, ids=ids)
     print(f"Ingested {len(documents)} chunks from {repo_path}")
 
+def ask(query: str):
+    llm = OllamaLLM(model = "llama3.2:3b")
+    docs = vectorstore.similarity_search(query, k=3)
+    context = "\n\n".join(doc.page_content for doc in docs)
+    prompt = ChatPromptTemplate.from_template(
+        "Answer the question based on the context below: \n\n {context} \n\n Question: {question}")
 
+    chain = prompt | llm
+    answer = chain.invoke({"context": context, "question": query})
+    print(answer)
+
+def print_functions(all_functions: list):
+    grouped = {}
+    for item in all_functions:
+        filepath = item["filepath"]
+        if filepath not in grouped:
+            grouped[filepath] = []
+        grouped[filepath].append(item)
+
+    for filepath, functions in grouped.items():
+        print(f"Functions in {filepath}:")
+        for func in functions:
+            print(f" - {func}")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="CodeSage - AI codebase analysis")
@@ -52,7 +77,22 @@ if __name__ == "__main__":
     ingest_parser = subparsers.add_parser("ingest", help="Ingest a codebase")
     ingest_parser.add_argument("repo_path", help="Path to the codebase folder")
 
+    ask_parser = subparsers.add_parser("ask", help = "Ask a question about the Codebase")
+    ask_parser.add_argument("query", help="Ask a question about the Codebase")
+
+    list_parser = subparsers.add_parser("list_functions", help="List all functions in the codebase")
+    list_parser.add_argument("repo_path", help="Path to the codebase folder")
+
     args = parser.parse_args()
 
     if args.command == "ingest":
         ingest_repo(args.repo_path)
+
+    elif args.command == "ask":
+        ask(args.query)
+
+    elif args.command == "list_functions":
+        all_functions = list_functions(args.repo_path)
+        print_functions(all_functions)
+
+#print (f"collection count: {vectorstore._collection.count()}")

@@ -19,7 +19,12 @@
 - Added the same duplicate detection mechanism from AskMyPdf.
 - I noticed my current project only handles python files and not the other files which a repo contains like ".md",".txt" files which are also essential parts of a repo, so I modified the process_repo function by adding an elif block to process the non-python files too
 - After modifying the function, hit an error which was -> the code in the elif part (meant for non-python files) was processing python files which shouldn't be possible but it was happening, I checked everything, the code's logic looked right, I cleaned the old stale pycache and chromadb but the output was same, if it threw an error - that would be easy to handle BUT no, everything was working but in wrong way...
-- After a whole lot of thinking and debugging, the error was due to wrong variable scoping, I defined the variable file_path INSIDE the if block rather than outside and was calling it inside it elif block too, which was the reason of all this wrong output
+- After a whole lot of thinking and debugging, the error was due to wrong variable value assigned, file_path was created and assigned value INSIDE if block meaning if the loop hits a file endswith .py, that path would be assigned to file_path and never gets updated and that old value is again used in elif block, means the file_path is still of a python file and thats why all the procsessing of elif block was done on python files rather that non-python files. I know it sounds confusing but I its hard to explain it by just writing, anyways the error was solved by moving the file_path line OUTSIDE of if block and still inside the for block so that it changes for every file rather than staying same for all files and just changing for python files. (I hope, this is making sense to the reader...) 
 - Fixed the code, then its working and now CodeSage also process non-python files.
 - Tested it again on AskMyPdf repo after cleaning chromadb and it ingested the repo perfectly (Ingested 50 chunks now, including the non-python files...)
 - Testes the Duplicate detection logic by ingesting the same repo again (AskMyPdf) and it worked too ("Nothing new to Ingest").
+
+## Day-4: Migration, sub-command creation
+- Replaced all the old raw chromadb, embedding model, collcetion code to langchain's wrappers -> langchain_chroma, langchain_huggingface etc..
+- Wired and verified the ask CLI command and tested it against on the AskMyPdf folder
+- Added another command - list_functions which lists all the functions present in the codebase, but before that, it formats the functions to be printed as functions grouped file-wise and then prints them. This is a first non-semantic tool. 
