@@ -1,4 +1,4 @@
-import ast, os, hashlib
+import ast, os, hashlib, subprocess, tempfile, stat
 
 def chunk_code_by_ast(content: str) -> list:
     tree = ast.parse(content)
@@ -29,34 +29,41 @@ def process_repo(repo_path: str) -> list:
     for root, dirs, files in os.walk(repo_path):
         for file in files:
             file_path = os.path.join(root,file)
-
-            if file.endswith(".py"):
-                with open(file_path, "r", encoding="utf-8") as f:
-                    content = f.read()
-                print(f"Read file: {file_path}, length: {len(content)}") 
-                context = extract_global_context(content)
-                chunks = chunk_code_by_ast(content)
-                print(f" -> produced {len(chunks)} chunks")
-
-                for chunk in chunks:
-                    combined = context + "\n\n" + chunk
-                    all_chunks.append({
-                        "filepath": file_path,
-                        "content": combined
-                        })
-
-            elif file.endswith((".md",".txt")):
-                with open(file_path, "r") as f:
-                    content = f.read()
-                print(f"Read file: {file_path}, length: {len(content)}")
-                chunks = chunk_text(content)
-                print(f" -> produced {len(chunks)} chunks")
-                for chunk in chunks:
-                    all_chunks.append({
-                        "filepath": file_path,
-                        "content": chunk
-                        })
+            try:
+                if file.endswith(".py"):
+                    with open(file_path, "r", encoding="utf-8") as f:
+                        content = f.read()
+                    print(f"Read file: {file_path}, length: {len(content)}") 
+                    context = extract_global_context(content)
+                    chunks = chunk_code_by_ast(content)
+                    print(f" -> produced {len(chunks)} chunks")
+                    if not chunks and context.strip():
+                        all_chunks.append({"filepath":file_path, "content": context})
+                    for chunk in chunks:
+                        combined = (context + "\n\n" + chunk).strip()
+                        all_chunks.append({
+                            "filepath": file_path,
+                            "content": combined
+                            })
+                elif file.endswith((".md",".txt")):
+                    with open(file_path, "r") as f:
+                        content = f.read()
+                    print(f"Read file: {file_path}, length: {len(content)}")
+                    chunks = chunk_text(content)
+                    print(f" -> produced {len(chunks)} chunks")
+                    for chunk in chunks:
+                        all_chunks.append({
+                            "filepath": file_path,
+                            "content": chunk
+                            })
+            except Exception as e:
+                print(f"Error processing {file_path}: {e}")
     return all_chunks
+
+def clone_repo(url: str) -> str:
+    temp_dir = tempfile.mkdtemp()
+    subprocess.run(["git","clone", url, temp_dir],check = True)
+    return temp_dir 
 
 def list_functions(repo_path: str) -> list:
     all_functions = []
@@ -75,6 +82,9 @@ def list_functions(repo_path: str) -> list:
                         })
     return all_functions 
 
+def remove_readonly(func, path, excinfo):
+    os.chmod(path, stat.S_IWRITE)
+    func(path)
 
 def get_hash_file(content: str)-> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()

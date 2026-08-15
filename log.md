@@ -27,4 +27,11 @@
 ## Day-4: Migration, sub-command creation
 - Replaced all the old raw chromadb, embedding model, collcetion code to langchain's wrappers -> langchain_chroma, langchain_huggingface etc..
 - Wired and verified the ask CLI command and tested it against on the AskMyPdf folder
-- Added another command - list_functions which lists all the functions present in the codebase, but before that, it formats the functions to be printed as functions grouped file-wise and then prints them. This is a first non-semantic tool. 
+- Added another command - list_functions which lists all the functions present in the codebase, but before that, it formats the functions to be printed as functions grouped file-wise and then prints them. This is a first non-semantic tool.
+
+## Day-5: Added Repo ingestion
+- Up until now, CodeSage could ingest local files/folders not any repo. Now you can point it to any repo and it can ingest it and handle it the same way like it handles local files.
+- Added clone-repo using subprocess, tempfile. The repo is cloned into a temp_folder using subprocess and then temp_folder's path becomes the repo_path and then it's handled as always in process_repo() after that the temp_folder gets deleted as it has no use now.
+- Everything (Ingestion, duplication detection, chunking etc) was working fine but there was an error in the cleanup of the temp_files because windows don't give permission to delete files which are marked by git as read_only. git marks package files as read_only so that they don't get deleted easily and that's why it was throwing an error in deleting those files.
+- simple os.unlink() can't remove that read_only mark and that's why I used onexc which removed the read_only mark and then the file is simple and that same logic would work on it now and it gets deleted without any problem.
+- So, now the actual Ingestion pipeline is complete, now you give CodeSage any repo or local folder, it will ingest, parse, chunk, embedd - bascially everything what the ingestion pipeline does but now with github repo too, and only the temp_files created for cloned repo will be deleted in the end and not the local files sitting on your system.

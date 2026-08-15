@@ -3,8 +3,8 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_ollama import OllamaLLM
 from langchain_core.prompts import ChatPromptTemplate
-import uuid, argparse, torch
-from utils import process_repo, get_hash_file, list_functions
+import uuid, argparse, torch, shutil, os
+from utils import process_repo, get_hash_file, list_functions, clone_repo, remove_readonly
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 print(f"Loading embedding model on {device.upper()}")
@@ -15,36 +15,45 @@ vectorstore = Chroma(
     embedding_function=embedding_model
 )
 
-
 def ingest_repo(repo_path: str):
-    chunks = process_repo(repo_path)
-    documents = []
-    metadatas = []
-    ids = []
+    is_cloned = repo_path.startswith("https://") or repo_path.startswith("git@")
+    temp_dir = None
+    try:
+        if is_cloned:
+            temp_dir = clone_repo(repo_path)
+            repo_path = temp_dir
+        chunks = process_repo(repo_path)
+        documents = []
+        metadatas = []
+        ids = []
+        skipped = 0
+        for c in chunks:
+            file_hash = get_hash_file(c["content"])
+            existing = vectorstore.get(where={"file_hash":file_hash})
+            if existing["ids"]:
+                skipped+=1
+                continue
 
-    for c in chunks:
-        file_hash = get_hash_file(c["content"])
-        existing = vectorstore.get(where={"file_hash":file_hash})
-        if existing["ids"]:
-            continue
+            documents.append(c["content"])
+            metadatas.append({
+                "filepath": c["filepath"],
+                "file_hash": file_hash
+            })
+            ids.append(str(uuid.uuid4()))
 
-        documents.append(c["content"])
-        metadatas.append({
-            "filepath": c["filepath"],
-            "file_hash": file_hash
-        })
-        ids.append(str(uuid.uuid4()))
+        if not documents:
+            print(f"Nothing new to Ingest (skipped {skipped} already present chunks)")
+            return
 
-    if not documents:
-        print("Nothing new to Ingest")
-        return
-
-    docs_to_add = [
-        Document(page_content=doc, metadata=meta)
-        for doc, meta in zip(documents, metadatas)
-    ]
-    vectorstore.add_documents(docs_to_add, ids=ids)
-    print(f"Ingested {len(documents)} chunks from {repo_path}")
+        docs_to_add = [
+            Document(page_content=doc, metadata=meta)
+            for doc, meta in zip(documents, metadatas)
+            ]
+        vectorstore.add_documents(docs_to_add, ids=ids)
+        print(f"Ingested {len(documents)} chunks from {repo_path}")
+    finally:
+        if temp_dir and os.path.exists(temp_dir):
+            shutil.rmtree(temp_dir, onexc = remove_readonly)
 
 def ask(query: str):
     llm = OllamaLLM(model = "llama3.2:3b")
