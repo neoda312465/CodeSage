@@ -66,6 +66,10 @@ def clone_repo(url: str) -> str:
     return temp_dir 
 
 def list_functions(repo_path: str) -> list:
+    """"
+    List all functions in the codebase
+    use for counting/listing functions in the codebase, not any semantic questions
+    """
     all_functions = []
     for root, dirs, files in os.walk(repo_path):
         for file in files:

@@ -35,3 +35,8 @@
 - Everything (Ingestion, duplication detection, chunking etc) was working fine but there was an error in the cleanup of the temp_files because windows don't give permission to delete files which are marked by git as read_only. git marks package files as read_only so that they don't get deleted easily and that's why it was throwing an error in deleting those files.
 - simple os.unlink() can't remove that read_only mark and that's why I used onexc which removed the read_only mark and then the file is simple and that same logic would work on it now and it gets deleted without any problem.
 - So, now the actual Ingestion pipeline is complete, now you give CodeSage any repo or local folder, it will ingest, parse, chunk, embedd - bascially everything what the ingestion pipeline does but now with github repo too, and only the temp_files created for cloned repo will be deleted in the end and not the local files sitting on your system.
+## Day-6: Light coding session
+- Changed the local LLM model from llama3.2:3b to qwen3:4b as an upgrade.
+- qwen3:4b is better cause it has 4 billion parameters and that's what my lappy could handle right now, it has better overall capabilities than llama3.2:3b.
+- Learned about docstring - small potato stuff, its just a description of what the function does for the llm to understand so that it can choose which function to call during tool-calling.
+- so this session was just a bit of upgrade for current CodeSage cause I'm tired now... Good Night. 

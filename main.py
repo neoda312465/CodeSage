@@ -56,7 +56,11 @@ def ingest_repo(repo_path: str):
             shutil.rmtree(temp_dir, onexc = remove_readonly)
 
 def ask(query: str):
-    llm = OllamaLLM(model = "llama3.2:3b")
+    """
+    Answer questions about what the code does.
+    Use for semantic/explanatory questions, not counting or listing any structural facts
+    """
+    llm = OllamaLLM(model = "qwen3:4b")
     docs = vectorstore.similarity_search(query, k=3)
     context = "\n\n".join(doc.page_content for doc in docs)
     prompt = ChatPromptTemplate.from_template(
